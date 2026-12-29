@@ -1,0 +1,52 @@
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: edc
+      POSTGRES_USER: edc_app
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U edc_app -d edc"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    build:
+      context: ./backend/backend
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      EDC_DATABASE_URL: postgresql://edc_app:${POSTGRES_PASSWORD}@postgres:5432/edc
+      EDC_DB_FILE: /app/data/database.json
+      EDC_UPLOAD_DIR: /app/uploads
+      EDC_ALLOWED_ORIGINS: ${EDC_ALLOWED_ORIGINS:-http://localhost}
+      EDC_LOGIN_MAX_ATTEMPTS: ${EDC_LOGIN_MAX_ATTEMPTS:-5}
+      EDC_LOGIN_WINDOW_MS: ${EDC_LOGIN_WINDOW_MS:-900000}
+      EDC_HTTP_PORT: 5000
+    volumes:
+      - backend_data:/app/data
+      - backend_uploads:/app/uploads
+
+  frontend:
+    build:
+      context: .
+      dockerfile: Dockerfile.frontend
+      args:
+        REACT_APP_API_URL: /api
+    restart: unless-stopped
+    depends_on:
+      - backend
+    ports:
+      - "127.0.0.1:8080:80"
+
+volumes:
+  postgres_data:
+  backend_data:
+  backend_uploads:
